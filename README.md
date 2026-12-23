@@ -22,39 +22,40 @@ Os serviços de apoio são executados via Docker Compose:
 1. Copie o arquivo de exemplo de variáveis de ambiente:
 
    ```bash
-   cp .env.example .env
+   cp deploy/.env.example deploy/.env
    ```
 
    No PowerShell:
 
    ```powershell
-   Copy-Item .env.example .env
+   Copy-Item deploy/.env.example deploy/.env
    ```
 
-2. Ajuste as credenciais no arquivo `.env` conforme necessário.
+2. Ajuste as credenciais no arquivo `deploy/.env` conforme necessário.
 
 3. Suba a infraestrutura local:
 
    ```bash
-   docker compose up -d
+   docker compose -f deploy/docker-compose.yml up -d
    ```
 
 4. Confira se os containers estão em execução:
 
    ```bash
-   docker compose ps
+   docker compose -f deploy/docker-compose.yml ps
    ```
 
 Para parar os containers (mantendo os dados nos volumes):
 
 ```bash
-docker compose down
+docker compose -f deploy/docker-compose.yml down
 ```
 
 ## Variáveis de ambiente
 
-O arquivo `.env` não é versionado. Consulte [`.env.example`](.env.example) para a lista de variáveis necessárias (`RABBITMQ_DEFAULT_*`, `ORDER_DB_*` e `INVENTORY_DB_*`).
+O arquivo `deploy/.env` não é versionado. Consulte [`deploy/.env.example`](deploy/.env.example) para a lista de variáveis necessárias (`RABBITMQ_DEFAULT_*`, `ORDER_DB_*` e `INVENTORY_DB_*`).
 
 ## Documentação
 
 - [ADR-0001 — Arquitetura inicial do CommerceFlow](<docs/ADR001 - Arquitetura inicial.md>)
+- [Estrutura do projeto](docs/CommerceFlow-Project-Structure.md)

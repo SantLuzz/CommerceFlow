@@ -1,10 +1,10 @@
 <Solution>
   <Folder Name="/src/" />
-  <Folder Name="/src/services/" />
-  <Folder Name="/src/services/order/">
-    <Project Path="src/services/order/order.api/order.api.csproj" />
-    <Project Path="src/services/order/order.application/order.application.csproj" />
-    <Project Path="src/services/order/order.domain/order.domain.csproj" />
-    <Project Path="src/services/order/order.infrastructure/order.infrastructure.csproj" />
+  <Folder Name="/src/Services/" />
+  <Folder Name="/src/Services/Order/">
+    <Project Path="src/Services/Order/Order.API/Order.API.csproj" />
+    <Project Path="src/Services/Order/Order.Application/Order.Application.csproj" />
+    <Project Path="src/Services/Order/Order.Domain/Order.Domain.csproj" />
+    <Project Path="src/Services/Order/Order.Infrastructure/Order.Infrastructure.csproj" />
   </Folder>
 </Solution>
