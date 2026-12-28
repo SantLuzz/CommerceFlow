@@ -6,4 +6,11 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <ItemGroup>
+    <PackageReference Include="ErrorOr" Version="2.1.1" />
+    <PackageReference Include="FluentValidation" Version="12.1.1" />
+    <ProjectReference Include="../Order.Domain/Order.Domain.csproj" />
+    <ProjectReference Include="../../../BuildingBlocks/Common/CommerceFlow.Common.csproj" />
+  </ItemGroup>
+
 </Project>
