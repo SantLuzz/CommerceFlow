@@ -1,6 +1,9 @@
 # CommerceFlow
 
-Plataforma distribuída de e-commerce em .NET 10 com microsserviços, Clean Architecture e EDA usando RabbitMQ, PostgreSQL isolado por serviço, Outbox/Inbox, Saga e YARP.
+Projeto de estudo de e-commerce em .NET 10 com os serviços Order e Inventory
+implementados em Clean Architecture e PostgreSQL isolado por serviço. A
+arquitetura prevê integração assíncrona com RabbitMQ, Outbox, Inbox, Saga e
+gateway YARP em fases posteriores.
 
 ## Infraestrutura local
 
@@ -92,12 +95,60 @@ Exemplo de criação:
 ```json
 {
   "items": [
-    { "productId": "11111111-1111-1111-1111-111111111111", "quantity": 2, "unitPrice": 19.90 }
+    { "productId": "11111111-1111-4111-8111-111111111111", "quantity": 2, "unitPrice": 19.90 }
   ]
 }
 ```
 
 Veja também [`Order.API.http`](src/Services/Order/Order.API/Order.API.http).
+
+O exemplo usa o ID de um produto de demonstração do Inventory. O Order ainda
+aceita IDs de produto sem consultar o Inventory nem reservar estoque.
+
+## Banco e migrations do Inventory
+
+O Inventory usa PostgreSQL (`inventory-db`, porta local `5434`) e o schema
+`public`. Ao iniciar, a `Inventory.API` cria o banco se ele estiver ausente e
+aplica migrations pendentes com FluentMigrator. A conexão do perfil de
+desenvolvimento aponta para `inventory_db` com usuário e senha `commerceflow`.
+Para usar essa configuração, ajuste `INVENTORY_DB_PASSWORD=commerceflow` em
+`deploy/.env` e mantenha o banco e o usuário do arquivo de exemplo.
+
+```powershell
+docker compose --env-file deploy/.env -f deploy/docker-compose.yml up -d inventory-db
+dotnet run --project src/Services/Inventory/Inventory.API --launch-profile http
+```
+
+Se usar outras credenciais ou outro ambiente, configure a variável de ambiente
+`ConnectionStrings__Inventory`. A API também aceita
+`INVENTORY_DB_CONNECTION_STRING` quando `ConnectionStrings:Inventory` estiver
+ausente. A conexão precisa permitir aplicar migrations e, se necessário, criar o
+banco.
+
+A migration inicial cadastra dois produtos de demonstração, ambos com zero
+unidades reservadas.
+
+| ID | SKU | Quantidade disponível inicial |
+| --- | --- | --- |
+| `11111111-1111-4111-8111-111111111111` | `DEMO-IN-STOCK` | 10 |
+| `22222222-2222-4222-8222-222222222222` | `DEMO-OUT-OF-STOCK` | 0 |
+
+## API de estoque
+
+O perfil HTTP usa `http://localhost:5094`. Em Development, o Swagger UI fica
+em `http://localhost:5094/swagger` e o documento OpenAPI em
+`http://localhost:5094/openapi/v1.json`.
+
+| Operação | Resposta de sucesso | Erros esperados |
+| --- | --- | --- |
+| `POST /products` com `sku`, `name` e `initialQuantity` | `201 Created` com o produto e o cabeçalho `Location` | `400` para dados inválidos, `409` para SKU duplicado |
+| `GET /products` | `200 OK` com os produtos ordenados por SKU | |
+| `GET /products/{id}` | `200 OK` com o produto | `400` para GUID vazio, `404` para produto inexistente |
+| `POST /products/{id}/stock/increase` com `quantity` | `200 OK` com as quantidades atualizadas | `400` para dados inválidos, `404` para produto inexistente, `409` para conflito de concorrência ou estouro do saldo |
+
+As respostas incluem `availableQuantity` e `reservedQuantity`. Reserva e
+liberação de estoque são casos de uso internos da Application. As rotas de
+Inventory operam sem autenticação e a API funciona sem RabbitMQ.
 
 ## Documentação
 

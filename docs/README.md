@@ -37,24 +37,29 @@ dessas escolhas. A árvore no documento de estrutura é **alvo futuro**, não um
 inventário do repositório atual. Para o ambiente local, a decisão do ADR e o
 Compose atual usam instâncias PostgreSQL separadas por serviço.
 
-## Estado do repositório em 28/12/2026
+## Estado do repositório em 29/12/2026
 
 | Área | O que existe agora | O que falta para o fluxo de negócio |
 | --- | --- | --- |
-| Solução | `CommerceFlow.slnx` com quatro projetos `Order.*`, todos em `net10.0`; Application referencia Domain. | Ligação da API e da Infrastructure às camadas internas. |
-| Biblioteca comum | `CommerceFlow.Common` em `src/BuildingBlocks/Common`, referenciada pela Application e API; contém `IDto<TId>`, `ValidationErrorMapper` e `ErrorOrHttpMapper`. | Outros serviços podem referenciá-la quando precisarem desses contratos ou do mapeamento HTTP. |
+| Solução | `CommerceFlow.slnx` reúne API, Application, Domain e Infrastructure de Order e Inventory em `net10.0`, além da biblioteca comum e dos testes unitários. | Projetos das fases seguintes. |
+| Biblioteca comum | `CommerceFlow.Common` em `src/BuildingBlocks/Common` contém `IDto<TId>`, `ValidationErrorMapper` e `ErrorOrHttpMapper`, usado nas APIs de Order e Inventory. | Contratos de integração. |
 | Order API | `POST /orders`, `GET /orders/{id}`, OpenAPI e Swagger UI em Development; cria o banco Order ausente e aplica migrations ao iniciar. | Testes HTTP e evolução dos contratos. |
-| Order Domain | `Order`, `OrderItem` e `EOrderStatus` com validações e transições de estado; `Class1.cs` foi removido. | Persistência e integração com os casos de uso. |
-| Order Application | Casos de uso para criar e consultar pedido, DTOs, validators com FluentValidation, resultados `ErrorOr<T>` e `IOrderRepository`. | Ligação à API e implementação da interface na Infrastructure. |
+| Order Domain | `Order`, `OrderItem` e `EOrderStatus` com validações e transições de estado. | Acionar as transições a partir do fluxo entre serviços. |
+| Order Application | Casos de uso para criar e consultar pedido, DTOs, validators com FluentValidation, resultados `ErrorOr<T>` e `IOrderRepository`. | Coordenação com os demais serviços. |
 | Order Infrastructure | EF Core/Npgsql, `IOrderRepository`, modelo de persistência e migration FluentMigrator no schema `public` do banco exclusivo do Order. | Testes de integração e evolução do modelo. |
-| Infraestrutura local | `deploy/docker-compose.yml` com RabbitMQ, `order-db` e `inventory-db`; `deploy/.env.example`. | Integração dos serviços com esses componentes e bancos dos demais serviços quando necessários. |
-| Testes | Projeto `Order.UnitTests` com 15 testes de domínio e Application. | Testes de persistência e integração. |
-| Demais serviços e gateway | Ainda não existem no repositório. | Serão criados nas respectivas fases. |
+| Inventory API | Cadastro, listagem, consulta de disponibilidade e reposição de produtos. Swagger UI e OpenAPI em Development. | Integração com Order. |
+| Inventory Domain e Application | `Product` mantém os saldos disponível e reservado. Os casos de uso tratam cadastro, consulta, listagem, reposição, reserva e liberação. | Acionar reserva e liberação no fluxo entre serviços. |
+| Inventory Infrastructure | `IProductRepository` com EF Core/Npgsql, controle de concorrência otimista por versão e transação para atualizar saldos. A API cria o banco ausente e aplica migrations FluentMigrator ao iniciar. | |
+| Infraestrutura local | `deploy/docker-compose.yml` com RabbitMQ, `order-db` e `inventory-db`, configurados por `deploy/.env`. | Ligar Order e Inventory ao RabbitMQ na fase 4. |
+| Testes | `Order.UnitTests` cobre domínio e Application. `Inventory.UnitTests` cobre domínio, Application e mapeamento de conflitos para HTTP 409. | |
+| Payment, Shipping, Notification e gateway | Planejados para as próximas fases. | Implementação nas fases previstas no ADR. |
 
-Nenhum evento de integração, contrato de mensagem, reserva de estoque, pagamento
-ou fluxo ponta a ponta está implementado neste momento. O README da raiz ensina
-a subir a infraestrutura, mas isso ainda não inicia uma aplicação funcional de
-e-commerce.
+As APIs de Order e Inventory operam de forma independente. O Order persiste
+pedidos sem validar o produto no Inventory nem acionar reserva. O RabbitMQ
+está disponível no Compose para a fase de integração.
+
+A validação da fase 3 se restringiu a testes unitários. A execução das migrations
+no PostgreSQL e das rotas da Inventory API ficou fora dessa validação.
 
 ### Regras atuais do domínio de pedidos
 
@@ -70,7 +75,7 @@ e-commerce.
   eventos. A camada Application deverá decidir quando chamar `Confirm()` ou
   `Cancel()`.
 
-### Casos de uso atuais
+### Casos de uso de pedidos
 
 Na Application, `Orders/CreateOrder` e `Orders/GetOrderById` agrupam cada caso
 de uso com sua request e seus validators. `Orders/DTOs` guarda os DTOs de saída
@@ -95,6 +100,25 @@ erros do FluentValidation para `ErrorOr`.
 - A Infrastructure implementa o repositório com EF Core/PostgreSQL. A API
   traduz erros de validação para HTTP 400 e pedido ausente para HTTP 404;
   falhas inesperadas geram ProblemDetails com HTTP 500.
+
+### Produtos e estoque na fase 3
+
+- `Product` normaliza o SKU com remoção de espaços nas extremidades e conversão
+  para maiúsculas. O SKU é único e os saldos disponível e reservado são mantidos
+  como inteiros não negativos.
+- A reposição adiciona unidades ao saldo disponível. A reserva move unidades
+  do saldo disponível para o reservado e a liberação faz a movimentação
+  inversa. Os casos de uso de reserva e liberação validam todos os itens antes
+  de pedir a gravação em uma transação. Uma alteração concorrente gera conflito
+  pela verificação da versão do produto.
+- A API expõe `POST /products`, `GET /products`, `GET /products/{id}` e
+  `POST /products/{id}/stock/increase`, sem autenticação. As reservas e
+  liberações ficam na Application, sem rotas HTTP.
+- A migration inicial do Inventory cria `public.products` e insere os produtos
+  de demonstração `DEMO-IN-STOCK` e `DEMO-OUT-OF-STOCK`, com 10 e 0 unidades
+  disponíveis, respectivamente. Os dois começam com saldo reservado zero.
+  Consulte os IDs e as instruções de uso no
+  [README da raiz](../README.md#banco-e-migrations-do-inventory).
 
 ## Mapa do fluxo planejado
 
@@ -129,6 +153,7 @@ Copy-Item deploy/.env.example deploy/.env
 docker compose --env-file deploy/.env -f deploy/docker-compose.yml up -d
 docker compose --env-file deploy/.env -f deploy/docker-compose.yml ps
 dotnet build CommerceFlow.slnx
+dotnet test CommerceFlow.slnx
 ```
 
 O Compose expõe RabbitMQ em `5672` e sua interface de gerenciamento em `15672`,
@@ -142,18 +167,20 @@ O perfil HTTP usa `http://localhost:5093`. Em Development, a interface Swagger
 fica em `/swagger` e o documento OpenAPI em `/openapi/v1.json`. Os endpoints
 de pedido são `POST /orders` e `GET /orders/{id}`.
 
+A API de Inventory pode ser executada separadamente com
+`dotnet run --project src/Services/Inventory/Inventory.API --launch-profile http`.
+O perfil HTTP usa `http://localhost:5094`. Em Development, a API expõe Swagger
+em `/swagger` e OpenAPI em `/openapi/v1.json`. Use as instruções de conexão de
+cada API para ajustar as credenciais locais.
+[Banco do Order](../README.md#banco-e-migrations-do-order) e
+[banco do Inventory](../README.md#banco-e-migrations-do-inventory).
+
 ## Próxima etapa de implementação
 
-A fundação de infraestrutura e o esqueleto do Order Service já começaram. O
-próximo incremento útil é concluir um caminho vertical de **criação e consulta
-de pedido no Order Service**, antes de conectar Inventory e RabbitMQ:
-
-1. Validar persistência, migrations e respostas HTTP em testes de integração.
-2. Definir os contratos de eventos antes de conectar Order e Inventory.
-
-Antes da fase de mensageria, definir o catálogo de eventos e comandos, incluindo
-payload, versão, identificadores de correlação, publicador, consumidor e política
-para falhas. Os nomes dos primeiros eventos em
+A fase 4 prevê a primeira integração entre Order e Inventory com RabbitMQ.
+Antes de conectar os serviços, definir os contratos de eventos e comandos,
+incluindo payload, versão, identificadores de correlação, publicador,
+consumidor e política para falhas. Os nomes dos primeiros eventos em
 [Estrutura do projeto](CommerceFlow-Project-Structure.md#7-estratégia-de-mensageria)
 são propostas e ainda não constituem contratos.
 
