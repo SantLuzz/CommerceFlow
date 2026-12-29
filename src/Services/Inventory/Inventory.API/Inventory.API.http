@@ -1,0 +1,36 @@
+@Inventory.API_HostAddress = http://localhost:5094
+
+# ID of the seeded DEMO-IN-STOCK product. Replace it to target another product.
+@ProductId = 11111111-1111-4111-8111-111111111111
+
+# Use a new SKU for each creation request.
+POST {{Inventory.API_HostAddress}}/products
+Content-Type: application/json
+
+{
+  "sku": "SAMPLE-PRODUCT",
+  "name": "Sample product",
+  "initialQuantity": 5
+}
+
+###
+
+GET {{Inventory.API_HostAddress}}/products
+Accept: application/json
+
+###
+
+GET {{Inventory.API_HostAddress}}/products/{{ProductId}}
+Accept: application/json
+
+###
+
+# Each request adds 3 units to available stock.
+POST {{Inventory.API_HostAddress}}/products/{{ProductId}}/stock/increase
+Content-Type: application/json
+
+{
+  "quantity": 3
+}
+
+###
