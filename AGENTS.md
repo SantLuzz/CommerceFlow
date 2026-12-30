@@ -8,6 +8,7 @@
 - O agente principal acompanha a execução, revisa as alterações e valida o
   resultado antes de responder ao mantenedor.
 - Evitar agentes extras quando não houver subtarefas independentes.
+- Execute builds ou testes somente quando o mantenedor solicitar explicitamente.
 
 ## Contexto do projeto
 

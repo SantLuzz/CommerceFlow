@@ -15,7 +15,7 @@ var orderConnectionString = builder.Configuration.GetConnectionString("Order")
     ?? builder.Configuration["ORDER_DB_CONNECTION_STRING"]
     ?? throw new InvalidOperationException("Configure ConnectionStrings:Order or ORDER_DB_CONNECTION_STRING.");
 
-builder.Services.AddOrderInfrastructure(orderConnectionString);
+builder.Services.AddOrderInfrastructure(orderConnectionString, builder.Configuration);
 builder.Services.AddScoped<IValidator<CreateOrderRequest>, CreateOrderRequestValidator>();
 builder.Services.AddScoped<IValidator<GetOrderByIdRequest>, GetOrderByIdRequestValidator>();
 builder.Services.AddScoped<CreateOrderUseCase>();

@@ -5,6 +5,7 @@ namespace Order.Infrastructure.Persistence;
 public sealed class OrderDbContext(DbContextOptions<OrderDbContext> options) : DbContext(options)
 {
     internal DbSet<OrderRow> Orders => Set<OrderRow>();
+    internal DbSet<ProcessedMessage> ProcessedMessages => Set<ProcessedMessage>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -27,6 +28,17 @@ public sealed class OrderDbContext(DbContextOptions<OrderDbContext> options) : D
             item.Property(x => x.Quantity).HasColumnName("quantity");
             item.Property(x => x.UnitPrice).HasColumnName("unit_price").HasColumnType("numeric");
         });
+
+        modelBuilder.Entity<ProcessedMessage>(message =>
+        {
+            message.ToTable("processed_messages", "public");
+            message.HasKey(x => x.EventId);
+            message.Property(x => x.EventId).HasColumnName("event_id").ValueGeneratedNever();
+            message.Property(x => x.OrderId).HasColumnName("order_id");
+            message.Property(x => x.EventType).HasColumnName("event_type").IsRequired();
+            message.Property(x => x.ProcessedAt).HasColumnName("processed_at").HasColumnType("timestamp with time zone");
+            message.HasIndex(x => x.OrderId).HasDatabaseName("ix_processed_messages_order_id");
+        });
     }
 }
 
@@ -44,4 +56,12 @@ internal sealed class OrderItemRow
     public Guid ProductId { get; set; }
     public int Quantity { get; set; }
     public decimal UnitPrice { get; set; }
+}
+
+internal sealed class ProcessedMessage
+{
+    public required Guid EventId { get; init; }
+    public required Guid OrderId { get; init; }
+    public required string EventType { get; init; }
+    public required DateTimeOffset ProcessedAt { get; init; }
 }

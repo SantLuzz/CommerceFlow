@@ -10,6 +10,8 @@
     <PackageReference Include="FluentMigrator" Version="8.0.1" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.0" />
     <ProjectReference Include="../Inventory.Application/Inventory.Application.csproj" />
+    <ProjectReference Include="../../../BuildingBlocks/Common/CommerceFlow.Common.csproj" />
+    <ProjectReference Include="../../../BuildingBlocks/Messaging.RabbitMq/CommerceFlow.Messaging.RabbitMq.csproj" />
   </ItemGroup>
 
 </Project>

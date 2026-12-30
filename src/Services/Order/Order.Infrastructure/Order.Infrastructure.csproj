@@ -8,8 +8,15 @@
 
   <ItemGroup>
     <PackageReference Include="FluentMigrator" Version="8.0.1" />
+    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="10.0.11" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.0" />
+    <PackageReference Include="RabbitMQ.Client" Version="7.3.1" />
     <ProjectReference Include="../Order.Application/Order.Application.csproj" />
+    <ProjectReference Include="../../../BuildingBlocks/Common/CommerceFlow.Common.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\BuildingBlocks\Messaging.RabbitMq\CommerceFlow.Messaging.RabbitMq.csproj" />
   </ItemGroup>
 
 </Project>

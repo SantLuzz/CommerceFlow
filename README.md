@@ -58,6 +58,16 @@ docker compose --env-file deploy/.env -f deploy/docker-compose.yml down
 
 O arquivo `deploy/.env` não é versionado. Consulte [`deploy/.env.example`](deploy/.env.example) para a lista de variáveis necessárias (`RABBITMQ_DEFAULT_*`, `ORDER_DB_*` e `INVENTORY_DB_*`).
 
+Para a integração da fase 4, a seção `RabbitMq` dos `appsettings.json` de Order
+e Inventory define o broker em `localhost:5672`, o usuário `commerceflow` e o
+exchange `commerceflow.events`.
+
+O Docker Compose usa `RABBITMQ_DEFAULT_PASS` de `deploy/.env` para configurar
+a senha do broker. O `dotnet run` não carrega esse arquivo automaticamente.
+Antes de iniciar as APIs, defina `RabbitMq__Password` no ambiente dos processos
+com a mesma senha. Se alterar `RABBITMQ_DEFAULT_USER` no Compose, defina
+`RabbitMq__UserName` no ambiente das APIs com o mesmo usuário.
+
 ## Banco e migrations do Order
 
 O Order usa sua própria instância PostgreSQL (`order-db`, porta local `5433`) e

@@ -4,10 +4,15 @@ using Order.Application.Abstractions;
 using Order.Domain;
 using CommerceFlow.Common.Validation;
 using Order.Application.Orders.DTOs;
+using CommerceFlow.Order.Application.Abstractions;
+using CommerceFlow.Common.Contracts.Integrations.Events;
 
 namespace Order.Application.Orders.CreateOrder;
 
-public sealed class CreateOrderUseCase(IOrderRepository repository, IValidator<CreateOrderRequest> validator)
+public sealed class CreateOrderUseCase(
+    IOrderRepository repository,
+    IValidator<CreateOrderRequest> validator,
+    IOrderEventPublisher orderEventPublisher)
 {
     private readonly IOrderRepository _repository = repository ?? throw new ArgumentNullException(nameof(repository));
     private readonly IValidator<CreateOrderRequest> _validator = validator ?? throw new ArgumentNullException(nameof(validator));
@@ -26,6 +31,17 @@ public sealed class CreateOrderUseCase(IOrderRepository repository, IValidator<C
 
         var order = new Domain.Order(Guid.NewGuid(), items);
         await _repository.AddAsync(order, cancellationToken);
+
+        var orderCreated = new OrderCreated(
+            Guid.NewGuid(),
+            order.Id,
+            DateTimeOffset.UtcNow,
+            order.Items
+                .Select(item => new OrderCreatedItem(item.ProductId, item.Quantity))
+                .ToArray()
+        );
+
+        await orderEventPublisher.PublishOrderCreatedEventAsync(orderCreated, cancellationToken);
 
         return OrderDto.FromDomain(order);
     }

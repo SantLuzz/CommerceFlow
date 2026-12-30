@@ -3,7 +3,8 @@
 Este documento é o ponto de entrada para trabalhar no repositório. Ele separa o
 que já existe do que está planejado. A visão arquitetural detalhada está em
 [Estrutura do projeto](CommerceFlow-Project-Structure.md), e as decisões já
-aceitas estão no [ADR-0001](<ADR001 - Arquitetura inicial.md>).
+aceitas estão no [ADR-0001](<ADR001 - Arquitetura inicial.md>) e no
+[ADR-0002](<ADR002 - Inbox antes dos consumidores.md>).
 
 No fluxo de colaboração deste repositório, cada nova tarefa é atribuída a um
 agente de execução adequado à sua complexidade. O agente principal revisa e
@@ -30,23 +31,22 @@ Convenção de código: nomes de enums começam com `E` (por exemplo,
 | Comunicação | HTTP para consultas ou respostas imediatas; RabbitMQ para colaboração assíncrona. |
 | Mensageria | Uso inicial de `RabbitMQ.Client` para aprender os mecanismos do broker diretamente. |
 | Consistência | Eventual entre serviços; consumidores deverão tolerar mensagens duplicadas. |
-| Evolução | Outbox, Inbox, Saga, gateway e observabilidade entram em fases posteriores. |
+| Evolução | A Inbox de Order e Inventory começa na fase 4, antes dos consumidores. Outbox e Saga continuam na fase 8. |
 
-O [ADR-0001](<ADR001 - Arquitetura inicial.md>) é a referência para o motivo
-dessas escolhas. A árvore no documento de estrutura é **alvo futuro**, não um
-inventário do repositório atual. Para o ambiente local, a decisão do ADR e o
-Compose atual usam instâncias PostgreSQL separadas por serviço.
+A árvore no documento de estrutura representa o **alvo futuro**. Para o
+ambiente local, o [ADR-0001](<ADR001 - Arquitetura inicial.md>) e o Compose
+atual usam instâncias PostgreSQL separadas por serviço.
 
 ## Estado do repositório em 29/12/2026
 
 | Área | O que existe agora | O que falta para o fluxo de negócio |
 | --- | --- | --- |
 | Solução | `CommerceFlow.slnx` reúne API, Application, Domain e Infrastructure de Order e Inventory em `net10.0`, além da biblioteca comum e dos testes unitários. | Projetos das fases seguintes. |
-| Biblioteca comum | `CommerceFlow.Common` em `src/BuildingBlocks/Common` contém `IDto<TId>`, `ValidationErrorMapper` e `ErrorOrHttpMapper`, usado nas APIs de Order e Inventory. | Contratos de integração. |
+| Biblioteca comum | `CommerceFlow.Common` contém `IDto<TId>`, `ValidationErrorMapper`, `ErrorOrHttpMapper` e os contratos `OrderCreated`, `StockReserved` e `StockRejected`. | Integrar os contratos aos serviços. |
 | Order API | `POST /orders`, `GET /orders/{id}`, OpenAPI e Swagger UI em Development; cria o banco Order ausente e aplica migrations ao iniciar. | Testes HTTP e evolução dos contratos. |
 | Order Domain | `Order`, `OrderItem` e `EOrderStatus` com validações e transições de estado. | Acionar as transições a partir do fluxo entre serviços. |
 | Order Application | Casos de uso para criar e consultar pedido, DTOs, validators com FluentValidation, resultados `ErrorOr<T>` e `IOrderRepository`. | Coordenação com os demais serviços. |
-| Order Infrastructure | EF Core/Npgsql, `IOrderRepository`, modelo de persistência e migration FluentMigrator no schema `public` do banco exclusivo do Order. | Testes de integração e evolução do modelo. |
+| Order Infrastructure | EF Core/Npgsql, `IOrderRepository`, modelo de persistência e migrations FluentMigrator no schema `public` do banco exclusivo do Order. | Testes de integração e evolução do modelo. |
 | Inventory API | Cadastro, listagem, consulta de disponibilidade e reposição de produtos. Swagger UI e OpenAPI em Development. | Integração com Order. |
 | Inventory Domain e Application | `Product` mantém os saldos disponível e reservado. Os casos de uso tratam cadastro, consulta, listagem, reposição, reserva e liberação. | Acionar reserva e liberação no fluxo entre serviços. |
 | Inventory Infrastructure | `IProductRepository` com EF Core/Npgsql, controle de concorrência otimista por versão e transação para atualizar saldos. A API cria o banco ausente e aplica migrations FluentMigrator ao iniciar. | |
@@ -57,6 +57,11 @@ Compose atual usam instâncias PostgreSQL separadas por serviço.
 As APIs de Order e Inventory operam de forma independente. O Order persiste
 pedidos sem validar o produto no Inventory nem acionar reserva. O RabbitMQ
 está disponível no Compose para a fase de integração.
+
+Na fase 4, os dois serviços já têm mapeamentos EF Core e migrations para
+`public.processed_messages` em seus bancos isolados. No Inventory,
+`public.stock_reservations` guardará um resultado por pedido. A gravação
+transacional da Inbox com os efeitos locais depende dos consumidores futuros.
 
 A validação da fase 3 se restringiu a testes unitários. A execução das migrations
 no PostgreSQL e das rotas da Inventory API ficou fora dessa validação.
@@ -178,16 +183,16 @@ cada API para ajustar as credenciais locais.
 ## Próxima etapa de implementação
 
 A fase 4 prevê a primeira integração entre Order e Inventory com RabbitMQ.
-Antes de conectar os serviços, definir os contratos de eventos e comandos,
-incluindo payload, versão, identificadores de correlação, publicador,
-consumidor e política para falhas. Os nomes dos primeiros eventos em
-[Estrutura do projeto](CommerceFlow-Project-Structure.md#7-estratégia-de-mensageria)
-são propostas e ainda não constituem contratos.
+Os [contratos iniciais](../src/BuildingBlocks/Common/Contracts/Integrations/Events)
+usam `EventId` para identificar o evento e `OrderId` para correlacionar o
+pedido. A implementação dos consumidores deverá seguir a política de
+reentrega do [ADR-0002](<ADR002 - Inbox antes dos consumidores.md>).
 
 ## Referências e escopo
 
 - [Estrutura e plano de fases](CommerceFlow-Project-Structure.md)
 - [ADR-0001: arquitetura inicial](<ADR001 - Arquitetura inicial.md>)
+- [ADR-0002 — Inbox antes dos consumidores](<ADR002 - Inbox antes dos consumidores.md>)
 - [README da raiz](../README.md)
 
 Front-end, pagamento e transportadora reais, Kafka, CQRS e Event Sourcing estão

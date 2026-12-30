@@ -19,7 +19,7 @@ var connectionString = builder.Configuration.GetConnectionString("Inventory")
     ?? builder.Configuration["INVENTORY_DB_CONNECTION_STRING"]
     ?? throw new InvalidOperationException("Configure ConnectionStrings:Inventory or INVENTORY_DB_CONNECTION_STRING.");
 
-builder.Services.AddInventoryInfrastructure(connectionString);
+builder.Services.AddInventoryInfrastructure(connectionString, builder.Configuration);
 builder.Services.AddScoped<IValidator<CreateProductRequest>, CreateProductRequestValidator>();
 builder.Services.AddScoped<IValidator<GetProductByIdRequest>, GetProductByIdRequestValidator>();
 builder.Services.AddScoped<IValidator<IncreaseStockRequest>, IncreaseStockRequestValidator>();

@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/BuildingBlocks/">
     <Project Path="src/BuildingBlocks/Common/CommerceFlow.Common.csproj" />
+    <Project Path="src/BuildingBlocks/Messaging.RabbitMq/CommerceFlow.Messaging.RabbitMq.csproj" />
   </Folder>
   <Folder Name="/src/" />
   <Folder Name="/src/Services/" />
