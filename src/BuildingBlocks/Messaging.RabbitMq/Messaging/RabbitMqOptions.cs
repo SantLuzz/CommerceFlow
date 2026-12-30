@@ -10,4 +10,5 @@ public abstract class RabbitMqOptions
     public string Password { get; set; } = string.Empty;
     public string ExchangeName { get; set; } = string.Empty;
     public string VirtualHost { get; set; } = string.Empty;
+    public int MaxRetryAttemp { get; set; }
 }

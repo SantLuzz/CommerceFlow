@@ -1,4 +1,6 @@
 using ErrorOr;
+using CommerceFlow.Common.Contracts.Integrations.Events;
+using CommerceFlow.Order.Application.Abstractions;
 using Order.Application.Abstractions;
 using Order.Application.Orders.CreateOrder;
 using Order.Application.Orders.GetOrderById;
@@ -14,7 +16,8 @@ public class OrderApplicationTests
     public async Task CreatePersistsPendingOrderAndReturnsDto()
     {
         var repository = new FakeOrderRepository();
-        var useCase = new CreateOrderUseCase(repository, new CreateOrderRequestValidator());
+        var publisher = new FakeOrderEventPublisher(repository);
+        var useCase = new CreateOrderUseCase(repository, new CreateOrderRequestValidator(), publisher);
         var productId = Guid.NewGuid();
         var request = new CreateOrderRequest([new CreateOrderItemRequest(productId, 2, 15.50m)]);
         using var cancellation = new CancellationTokenSource();
@@ -29,13 +32,22 @@ public class OrderApplicationTests
         Assert.Equal(1, repository.AddCount);
         Assert.Equal(cancellation.Token, repository.LastAddToken);
         Assert.Same(repository.SavedOrder, await repository.GetByIdAsync(result.Value.Id));
+        Assert.Equal(1, publisher.PublishCount);
+        Assert.True(publisher.OrderWasSavedWhenPublished);
+        Assert.Equal(cancellation.Token, publisher.LastToken);
+        var published = Assert.IsType<OrderCreated>(publisher.PublishedEvent);
+        Assert.NotEqual(Guid.Empty, published.EventId);
+        Assert.NotEqual(default, published.OccurredAt);
+        Assert.Equal(result.Value.Id, published.OrderId);
+        Assert.Equal(new OrderCreatedItem(productId, 2), Assert.Single(published.Items));
     }
 
     [Fact]
     public async Task CreatePreservesMultipleItemsAndTheirOrder()
     {
         var repository = new FakeOrderRepository();
-        var useCase = new CreateOrderUseCase(repository, new CreateOrderRequestValidator());
+        var publisher = new FakeOrderEventPublisher(repository);
+        var useCase = new CreateOrderUseCase(repository, new CreateOrderRequestValidator(), publisher);
         var firstProduct = Guid.NewGuid();
         var secondProduct = Guid.NewGuid();
 
@@ -48,25 +60,45 @@ public class OrderApplicationTests
         Assert.Equal([0m, 12.75m], result.Value.Items.Select(item => item.UnitPrice));
         Assert.NotNull(repository.SavedOrder);
         Assert.Equal([firstProduct, secondProduct], repository.SavedOrder.Items.Select(item => item.ProductId));
+        Assert.Equal([new OrderCreatedItem(firstProduct, 1), new OrderCreatedItem(secondProduct, 4)], publisher.PublishedEvent!.Items);
     }
 
     [Fact]
     public async Task CreateDoesNotTurnRepositoryFailureIntoAValidationError()
     {
         var repository = new FailingOrderRepository();
-        var useCase = new CreateOrderUseCase(repository, new CreateOrderRequestValidator());
+        var publisher = new FakeOrderEventPublisher();
+        var useCase = new CreateOrderUseCase(repository, new CreateOrderRequestValidator(), publisher);
         var request = new CreateOrderRequest([new(Guid.NewGuid(), 1, 1m)]);
 
         var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => useCase.ExecuteAsync(request));
 
         Assert.Equal("Persistence failed.", failure.Message);
+        Assert.Equal(0, publisher.PublishCount);
+    }
+
+    [Fact]
+    public async Task CreatePropagatesPublicationFailureAfterPersistingOrder()
+    {
+        var repository = new FakeOrderRepository();
+        var publisher = new FakeOrderEventPublisher(repository) { Failure = new InvalidOperationException("Publication failed.") };
+        var useCase = new CreateOrderUseCase(repository, new CreateOrderRequestValidator(), publisher);
+        var request = new CreateOrderRequest([new(Guid.NewGuid(), 1, 1m)]);
+
+        var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => useCase.ExecuteAsync(request));
+
+        Assert.Same(publisher.Failure, failure);
+        Assert.Equal(1, repository.AddCount);
+        Assert.True(publisher.OrderWasSavedWhenPublished);
+        Assert.Equal(repository.SavedOrder!.Id, publisher.PublishedEvent!.OrderId);
     }
 
     [Fact]
     public async Task CreateRejectsInvalidInputBeforePersistence()
     {
         var repository = new FakeOrderRepository();
-        var useCase = new CreateOrderUseCase(repository, new CreateOrderRequestValidator());
+        var publisher = new FakeOrderEventPublisher(repository);
+        var useCase = new CreateOrderUseCase(repository, new CreateOrderRequestValidator(), publisher);
         var productId = Guid.NewGuid();
         var invalidRequests = new (CreateOrderRequest Request, string PropertyName)[]
         {
@@ -95,6 +127,7 @@ public class OrderApplicationTests
         Assert.True(multipleErrors.IsError);
         Assert.Equal(3, multipleErrors.Errors.Count);
         Assert.Equal(0, repository.AddCount);
+        Assert.Equal(0, publisher.PublishCount);
     }
 
     [Fact]
@@ -145,6 +178,24 @@ public class OrderApplicationTests
         Assert.Equal("Id", Assert.Single(result.Errors).Code);
         Assert.True(nullResult.IsError);
         Assert.Equal("Request", Assert.Single(nullResult.Errors).Code);
+    }
+
+    private sealed class FakeOrderEventPublisher(FakeOrderRepository? repository = null) : IOrderEventPublisher
+    {
+        public int PublishCount { get; private set; }
+        public OrderCreated? PublishedEvent { get; private set; }
+        public CancellationToken LastToken { get; private set; }
+        public bool OrderWasSavedWhenPublished { get; private set; }
+        public Exception? Failure { get; init; }
+
+        public Task PublishOrderCreatedEventAsync(OrderCreated orderCreated, CancellationToken cancellationToken = default)
+        {
+            PublishCount++;
+            PublishedEvent = orderCreated;
+            LastToken = cancellationToken;
+            OrderWasSavedWhenPublished = repository?.SavedOrder?.Id == orderCreated.OrderId;
+            return Failure is null ? Task.CompletedTask : Task.FromException(Failure);
+        }
     }
 
     private sealed class FakeOrderRepository : IOrderRepository

@@ -2,41 +2,69 @@ using System.Text.Json;
 using CommerceFlow.Common.Contracts.Integrations.Events;
 using CommerceFlow.Messaging.RabbitMq;
 using CommerceFlow.Order.Application.Abstractions;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using RabbitMQ.Client;
 
 namespace Order.Infrastructure.Messaging;
 
-public class RabbitMqOrderEventPublisher(RabbitMqConnectionManager connectionManager,
-    IOptions<OrderRabbitMqOptions> options) : IOrderEventPublisher
+public class RabbitMqOrderEventPublisher(
+    RabbitMqConnectionManager connectionManager,
+    IOptions<OrderRabbitMqOptions> options,
+    ILogger<RabbitMqOrderEventPublisher> logger) : IOrderEventPublisher
 {
-
-    public async Task PublishOrderCreatedEventAsync(OrderCreated orderCreated, CancellationToken cancellationToken = default)
+    public Task PublishOrderCreatedEventAsync(OrderCreated orderCreated, CancellationToken cancellationToken = default)
     {
-        await using var channel = await CreateChannel(cancellationToken);
+        ArgumentNullException.ThrowIfNull(orderCreated);
+        return PublishWithRetryAsync(orderCreated, cancellationToken);
+    }
+
+    private async Task PublishWithRetryAsync(OrderCreated orderCreated, CancellationToken cancellationToken)
+    {
+        var maxAttempts = options.Value.MaxRetryAttemp;
+        if (maxAttempts < 1)
+            throw new InvalidOperationException("RabbitMq:MaxRetryAttemp must be at least 1.");
+
+        for (var attempt = 1; attempt <= maxAttempts; attempt++)
+        {
+            try
+            {
+                await PublishOnceAsync(orderCreated, cancellationToken);
+                return;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                if (attempt == maxAttempts)
+                {
+                    logger.LogError(ex, "Failed to publish OrderCreated for order {OrderId} after {Max} attempts.", orderCreated.OrderId, maxAttempts);
+                    throw new InvalidOperationException($"Failed to publish OrderCreated for order {orderCreated.OrderId}.", ex);
+                }
+
+                logger.LogWarning(ex, "Failed to publish OrderCreated for order {OrderId}. Attempt {Attempt} of {Max}.", orderCreated.OrderId, attempt, maxAttempts);
+                await Task.Delay(TimeSpan.FromSeconds(attempt), cancellationToken);
+            }
+        }
+    }
+
+    private async Task PublishOnceAsync(OrderCreated orderCreated, CancellationToken cancellationToken)
+    {
+        var connection = await connectionManager.GetConnectionAsync(cancellationToken);
+        var channelOptions = new CreateChannelOptions(
+            publisherConfirmationsEnabled: true,
+            publisherConfirmationTrackingEnabled: true);
+            
+        await using var channel = await connection.CreateChannelAsync(channelOptions, cancellationToken);
 
         await channel.ExchangeDeclareAsync(
             exchange: options.Value.ExchangeName,
-            type: ExchangeType.Direct,
+            type: ExchangeType.Topic,
             durable: true,
             autoDelete: false,
-            cancellationToken: cancellationToken
-        );
-
-        await channel.QueueDeclareAsync(
-            queue: options.Value.StockReservationResultQueueName,
-            durable: true,
-            autoDelete: false,
-            exclusive: false,
-            cancellationToken: cancellationToken
-        );
-
-        await channel.QueueBindAsync(
-            queue: options.Value.StockReservationResultQueueName,
-            exchange: options.Value.ExchangeName,
-            routingKey: options.Value.OrderCreatedRoutingKey
-        );
-
+            cancellationToken: cancellationToken);
 
         var body = JsonSerializer.SerializeToUtf8Bytes(orderCreated);
         var properties = new BasicProperties
@@ -52,13 +80,6 @@ public class RabbitMqOrderEventPublisher(RabbitMqConnectionManager connectionMan
             mandatory: true,
             basicProperties: properties,
             body: body,
-            cancellationToken: cancellationToken
-        );
-    }
-
-    private async Task<IChannel> CreateChannel(CancellationToken cancellationToken)
-    {
-        var connection = await connectionManager.GetConnectionAsync(cancellationToken);
-        return await connection.CreateChannelAsync(cancellationToken: cancellationToken);
+            cancellationToken: cancellationToken);
     }
 }

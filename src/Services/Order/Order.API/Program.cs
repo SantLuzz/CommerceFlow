@@ -8,6 +8,7 @@ using Order.Application.Orders.GetOrderById;
 using Order.Infrastructure;
 using Order.Infrastructure.Migrations;
 using Order.Infrastructure.Persistence;
+using Serilog;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -25,6 +26,14 @@ builder.Services.AddFluentMigratorCore()
         .AddPostgres()
         .WithGlobalConnectionString(orderConnectionString)
         .ScanIn(typeof(CreateOrderTables).Assembly).For.Migrations());
+
+builder.Host.UseSerilog((context, config) =>
+{
+    config
+        .ReadFrom.Configuration(context.Configuration)
+        .Enrich.FromLogContext()
+        .WriteTo.Console();
+});
 
 // Add services to the container.
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi

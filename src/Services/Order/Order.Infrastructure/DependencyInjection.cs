@@ -3,6 +3,7 @@ using CommerceFlow.Order.Application.Abstractions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Order.Application.Abstractions;
 using Order.Infrastructure.Messaging;
 using Order.Infrastructure.Persistence;
@@ -31,6 +32,15 @@ public static class DependencyInjection
                 options => !string.IsNullOrWhiteSpace(options.StockReservationResultQueueName),
                 "RabbitMq:StockReservationResultQueueName is required.")
             .Validate(
+                options => !string.IsNullOrWhiteSpace(options.StockReservationResultDeadLetterExchangeName),
+                "RabbitMq:StockReservationResultDeadLetterExchangeName is required.")
+            .Validate(
+                options => !string.IsNullOrWhiteSpace(options.StockReservationResultDeadLetterQueueName),
+                "RabbitMq:StockReservationResultDeadLetterQueueName is required.")
+            .Validate(
+                options => !string.IsNullOrWhiteSpace(options.StockReservationResultDeadLetterRoutingKey),
+                "RabbitMq:StockReservationResultDeadLetterRoutingKey is required.")
+            .Validate(
                 options => !string.IsNullOrWhiteSpace(options.StockReservedBindingKey),
                 "RabbitMq:StockReservedBindingKey is required.")
             .Validate(
@@ -38,8 +48,11 @@ public static class DependencyInjection
                 "RabbitMq:StockRejectedBindingKey is required.");
 
         //services
-        services.AddSingleton<RabbitMqConnectionManager>();
+        services.AddSingleton<RabbitMqConnectionManager>(provider =>
+            new RabbitMqConnectionManager(
+                provider.GetRequiredService<IOptions<OrderRabbitMqOptions>>().Value));
         services.AddScoped<IOrderEventPublisher, RabbitMqOrderEventPublisher>();
+        services.AddHostedService<OrderRabbitMqTopology>();
 
         return services;
     }

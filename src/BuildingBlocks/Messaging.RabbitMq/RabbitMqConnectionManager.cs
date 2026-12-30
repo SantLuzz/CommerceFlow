@@ -1,5 +1,4 @@
 using CommerceFlow.Messaging.RabbitMq.Messaging;
-using Microsoft.Extensions.Options;
 using RabbitMQ.Client;
 
 namespace CommerceFlow.Messaging.RabbitMq;
@@ -11,18 +10,17 @@ public sealed class RabbitMqConnectionManager : IAsyncDisposable
     private IConnection? _connection;
     private bool _disposed;
 
-    public RabbitMqConnectionManager(IOptions<RabbitMqOptions> options)
+    public RabbitMqConnectionManager(RabbitMqOptions options)
     {
-        var config = options?.Value
-            ?? throw new ArgumentNullException(nameof(options));
+        ArgumentNullException.ThrowIfNull(options);
 
         _factory = new ConnectionFactory
         {
-            HostName = options.Value.HostName,
-            Port = options.Value.Port,
-            UserName = options.Value.UserName,
-            Password = options.Value.Password,
-            VirtualHost = options.Value.VirtualHost,
+            HostName = options.HostName,
+            Port = options.Port,
+            UserName = options.UserName,
+            Password = options.Password,
+            VirtualHost = options.VirtualHost,
             AutomaticRecoveryEnabled = true,
             NetworkRecoveryInterval = TimeSpan.FromSeconds(10)
         };
@@ -36,7 +34,7 @@ public sealed class RabbitMqConnectionManager : IAsyncDisposable
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
 
-            return _connection ??= await _factory.CreateConnectionAsync();
+            return _connection ??= await _factory.CreateConnectionAsync(cancellationToken);
         }
         finally
         {
